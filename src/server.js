@@ -210,7 +210,16 @@ async function handleDataRoute(req, res, session, parts, query) {
 // création est refusée — jamais écrasée — si l'id existe déjà malgré tout
 // (db.addIfAbsent), avec quelques tentatives en cas de collision
 // résiduelle (ex. données reprises manuellement hors compteur).
-const CLIENT_TYPE_RE = /^(FORMULE|HORS)$/;
+// CORRECTIF 29/11/2026 : la valeur réelle envoyée par le formulaire (board.html,
+// <select id="nc_type">) est "HEURES", pas "HORS" — "HORS" avait été supposé à
+// tort lors de l'écriture de cette route le 20/11/2026, sans vérifier la vraie
+// valeur côté client. Conséquence en production : toute création de client
+// "Heures" était rejetée en 400 "Type de client invalide" (la création ne
+// s'enregistrait jamais), alors que "Formule" fonctionnait normalement — bug
+// signalé par Rémi le 29/11/2026. Vérifié contre les 3 autres usages de ce
+// même type dans board.html (formulaire nouveau client, changement de type,
+// libellés d'affichage), tous cohérents sur "FORMULE"/"HEURES".
+const CLIENT_TYPE_RE = /^(FORMULE|HEURES)$/;
 
 async function handleCreateClient(req, res, session) {
   let body;
