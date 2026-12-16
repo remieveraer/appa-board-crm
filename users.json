@@ -1,0 +1,41 @@
+{
+  "pinHash": "scrypt$4e0f27dea37d846fa827da43db4687cc$7c37c10dcd7f7d0a799c991a9e9eef507890efea7302c7f4014b227b530243bdfd81dc47725444929e3c2af358fe7e296ed6a5f1fbcbe682dc1a16af693c4822",
+  "identities": [
+    {
+      "code": "RE",
+      "name": "Rémi Everaer",
+      "passwordHash": "scrypt$c0bd8af29418ec1a982f2d1593d0e932$693d14027b4102314267bbade06665505655e1a98fbee66b711dbe30515d5f28d9464608eac28f9c43d739b6a1a100d16f38aa55ce93b32bdac1074fb7751a6a"
+    },
+    {
+      "code": "ME",
+      "name": "Mélissa Everaer",
+      "passwordHash": "scrypt$1f703a71bf2fa9c2b45769507516933f$9a20cc5306af44215b2c6cc388e9f74b744e84a3145e95ce2a2adf30281de5adb15e77abd764bf1b130a3ef11c1cc70e818a185dedcd71465439bf15ef72d941"
+    },
+    {
+      "code": "CG",
+      "name": "Cindy Grech",
+      "passwordHash": "scrypt$e0e4d6f244300e489b669120cbe1f5dc$5cf9e2b809edaeaa510e604be0e28057788a536bc38332f1f397690e6fdf0de52c359e5c8e07ea7017c9030567b4b9e2be56f74ae5e5bf256f1dd164ca1c8d05"
+    },
+    {
+      "code": "OC",
+      "name": "Océane Combredet",
+      "passwordHash": "scrypt$c4b1c161a81cbf6f921b499e31bcc462$bded6e3cf6d20b42d93398e910cefdd2fe8e498ae2d59d6e4c5fed6127f9e7db8124b42339f38c4326ca01a5da4d9e7b7eaedc6526a9e42a0d6e721eee24511c"
+    },
+    {
+      "code": "CC",
+      "name": "Clara Chevillotte",
+      "passwordHash": "scrypt$8bfdcc84e183e61f65d748939adea860$497a60af8351a0c2c1d693ec874076420178e4a88471e9fb3504ee2cce10860e353bdf75d318eedd1804caffaad41dbd13c92b03f7ffae65b3c9857b5837d80c"
+    },
+    {
+      "code": "AC",
+      "name": "Ala Chouial",
+      "passwordHash": "scrypt$a1fa6c6d6a173fb18a377028265a3135$2ba1ebb88bd4c4c58a0207883a44da37beccb08f9562a45c9fae32200818faa1c8318ab7127c4c716775d3d79736326f2dfa51203c5d2a491a4bd04bc7b13ac3"
+    },
+    {
+      "code": "RL",
+      "name": "Romain Lotito",
+      "passwordHash": "scrypt$de33b0db5bdf297cc1d7bd54ce011539$e43e2424426e200383e7c3c21f0db57ca3d654efe251eff61a64ac881f4526c84a5ae23cb87f693d2069e49d00605510b2793336c2034391b244f4314f642124"
+    }
+  ],
+  "generatedAt": "2026-11-03T19:56:10.580Z"
+}
