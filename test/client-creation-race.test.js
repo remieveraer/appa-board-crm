@@ -156,6 +156,20 @@ async function main() {
     const ids = manyResults.map((r) => r.body.doc.id);
     ok(new Set(ids).size === ids.length, `10 créations simultanées -> 10 ids uniques (${ids.join(", ")})`);
 
+    // Régression 29/11/2026 : création d'un client type "HEURES" (régression
+    // signalée par Rémi — la route rejetait ce type en 400 "Type de client
+    // invalide" car le serveur attendait à tort "HORS" au lieu de la vraie
+    // valeur envoyée par le formulaire, "HEURES").
+    const heuresRes = await request("POST", "/api/clients", {
+      cookie,
+      body: { type: "HEURES", data: { nom: "TESTHEURES" } },
+    });
+    ok(heuresRes.status === 201, "Création d'un client type HEURES réussit (201) — régression 29/11/2026");
+    ok(
+      !!(heuresRes.body && heuresRes.body.doc && heuresRes.body.doc.id && heuresRes.body.doc.id.startsWith("CLH-")),
+      `Le client HEURES reçoit bien un id préfixé CLH- (${heuresRes.body && heuresRes.body.doc && heuresRes.body.doc.id})`
+    );
+
     // Vérifie aussi que l'ancien chemin (PUT direct sur /api/db/clients/:id,
     // qui reste un upsert volontaire pour les mises à jour de fiches
     // existantes) continue de fonctionner normalement — ce n'est PAS ce
