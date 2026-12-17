@@ -9931,7 +9931,13 @@ function grhModulationHeuresReellesMois(d){
 // artificiellement très négatif en cours de mois juste parce que tous les jours n'ont pas encore été
 // saisis (même logique déjà acceptée ailleurs pour le bandeau "écart en dessous de l'objectif").
 function grhModulationDeltaMois(g, d){
-  const paye = grhHeuresObjectifAjuste(g, d.mois);
+  // MAJ 17/12/2026 (bug -58.67h signalé par Rémi, novembre réel) : "heures payées" doit être le chiffre
+  // RÉELLEMENT déclaré/payé ce mois précis (champ "Nb heures total déclaré (à payer)", modifiable par
+  // Rémi/Mélissa/Ala — grhHeuresTotalAPayer), PAS l'objectif théorique du contrat mensuel flat
+  // (grhHeuresObjectifAjuste) : un mois exceptionnel (1er mois de contrat, partiel) peut très bien avoir
+  // été payé à un montant différent du contrat mensuel standard. grhHeuresObjectifAjuste reste utilisé
+  // par le système classique (reportEntrant/reportSortant) pour les autres salariés, inchangé.
+  const paye = grhHeuresTotalAPayer(d);
   if (paye==null) return null;
   const ajustement = d.modulationAjustementManuel || 0;
   const consomme = grhModulationHeuresConsommeesMois(d);
@@ -10118,7 +10124,7 @@ function grhRenderModulationTabHTML(code, g){
   const td = `padding:6px 7px;border-bottom:1px solid var(--border)`;
   const rows = list.map(d=>{
     const delta = grhModulationDeltaMois(g, d);
-    const paye = grhHeuresObjectifAjuste(g, d.mois);
+    const paye = grhHeuresTotalAPayer(d);
     const solde = grhModulationSoldeApres(g, d.mois);
     const deltaTxt = delta==null ? "—" : `${delta>0?"+":""}${delta} h`;
     const deltaCouleur = delta==null ? 'inherit' : grhModulationSoldeCouleurs(delta).ink;
@@ -10148,10 +10154,10 @@ function grhRenderModulationTabHTML(code, g){
   joursModulation.sort((a,b)=> b.date.localeCompare(a.date));
   return `
     ${grhModulationSoldeEncadreHTML(soldeEntrant, "Solde modulation actuel (mois clôturés)")}
-    <div class="demo-label">Compteur propre à Océane. Tant qu'un mois n'est pas clôturé par Ala, seule la consommation de jours de modulation posés (+ l'ajustement manuel) corrige le solde en temps réel. À la clôture, le delta final s'ajoute : heures réellement travaillées (hors modulation) − heures payées (contrat) − heures de modulation consommées + ajustement manuel — reporté au mois suivant (positif ou négatif, sans plafond). Les heures d'un jour de modulation posé comptent, elles, tout de suite dans les heures déclarées à payer (voir "🧮 Nb heures total déclaré" ci-dessus).</div>
+    <div class="demo-label">Compteur propre à Océane. Tant qu'un mois n'est pas clôturé par Ala, seule la consommation de jours de modulation posés (+ l'ajustement manuel) corrige le solde en temps réel. À la clôture, le delta final s'ajoute : heures réellement travaillées (hors modulation) − heures réellement déclarées/payées ce mois (champ "🧮 Nb heures total déclaré" — pas un objectif théorique de contrat) − heures de modulation consommées + ajustement manuel — reporté au mois suivant (positif ou négatif, sans plafond). Les heures d'un jour de modulation posé comptent, elles, tout de suite dans les heures déclarées à payer.</div>
     ${list.length ? `<div style="overflow-x:auto;margin-top:10px">
       <table style="width:100%;border-collapse:collapse;font-size:11.5px">
-        <tr><th style="${th}">Mois</th><th style="${th};text-align:right">Heures travaillées (hors modulation)</th><th style="${th};text-align:right">Heures payées (contrat)</th><th style="${th};text-align:right">Modulation consommée</th><th style="${th};text-align:right">Ajustement manuel</th><th style="${th};text-align:right">Delta du mois</th><th style="${th};text-align:right">Solde cumulé</th><th style="${th}">Statut</th></tr>
+        <tr><th style="${th}">Mois</th><th style="${th};text-align:right">Heures travaillées (hors modulation)</th><th style="${th};text-align:right">Heures payées (déclarées)</th><th style="${th};text-align:right">Modulation consommée</th><th style="${th};text-align:right">Ajustement manuel</th><th style="${th};text-align:right">Delta du mois</th><th style="${th};text-align:right">Solde cumulé</th><th style="${th}">Statut</th></tr>
         ${rows}
       </table>
     </div>` : `<div class="demo-label" style="margin-top:10px">Aucun mois déclaré pour l'instant.</div>`}
