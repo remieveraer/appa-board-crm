@@ -9613,7 +9613,7 @@ function grhHeuresParseHM(hm){
 }
 function grhHeuresJourTotal(j){
   // MAJ 14/12/2026 (chantier Modulation Océane) : un jour de modulation posé (j.modulation===true, voir
-  // poserGrhModulationJour) n'a pas de créneaux horaires réels — les heures créditées comptent directement comme
+  // saveGrhHeuresJour/grhHeuresJourFormHTML) n'a pas de créneaux horaires réels — les heures créditées comptent directement comme
   // "heures travaillées" ce jour-là (comptabilisées dans le tableau des heures à payer, comme demandé par
   // Rémi), sans passer par un calcul de créneaux. Inoffensif pour tous les autres jours (jamais j.modulation).
   // MAJ 16/12/2026 (QCM Rémi, jours fériés + École/Entreprise Clara) : un jour férié coché (j.ferie===true)
@@ -9904,7 +9904,8 @@ function renderGrhHeuresPanel(code, g){
 // delta = heures travaillées − heures PAYÉES (contrat à plat, JAMAIS ajusté par le report générique — voir
 // la désactivation du reportAuto pour OC dans grhHeuresFormHTML ci-dessus, qui évite tout double comptage).
 // Le solde se reporte au mois suivant, symétrique (un delta négatif se reporte aussi), sans plafond. La
-// modulation ne peut être posée que par JOURNÉE COMPLÈTE (poserGrhModulationJour) : un jour "virtuel" sans créneaux
+// modulation ne peut être posée que par JOURNÉE COMPLÈTE (case "🔁 Modulation" dans grhHeuresJourFormHTML,
+// voir MAJ 17/12/2026 plus bas) : un jour "virtuel" sans créneaux
 // horaires réels, dont les heures créditées comptent directement comme heures travaillées (voir
 // grhHeuresJourTotal). Validation : ces jours vivent DANS la déclaration mensuelle normale du mois
 // concerné, donc ils suivent exactement la même chaîne de validation que le reste du mois (Rémi + Mélissa
@@ -9940,11 +9941,22 @@ function grhModulationDeltaMois(g, d){
   const reelles = grhModulationHeuresReellesMois(d);
   return Math.round((reelles - paye - consomme + ajustement)*100)/100;
 }
+// MAJ 17/12/2026 (bug critique signalé par Rémi — solde aberrant du type "-56h" au lieu du +4h attendu sur
+// novembre) : la Modulation sommait le delta de TOUS les mois clôturés d'Océane depuis le tout premier
+// mois jamais déclaré, alors qu'un AUTRE système existait déjà avant elle pour ces écarts (le report mensuel
+// classique, reportEntrant/reportSortant, voir grhHeuresReportAuto/grhHeuresReportSortant) — chaque mois
+// ancien se retrouvait donc compté deux fois (une fois par l'ancien report, une fois rétroactivement par la
+// Modulation). Confirmé par Rémi (QCM 17/12) : la Modulation démarre à GRH_MODULATION_DEPUIS et REMPLACE
+// intégralement le report classique pour Océane à partir de ce mois (plus de double système, voir
+// grhHeuresFormHTML/grhHeuresCardHTML/grhHeuresHistoriqueTableHTML) ; les mois antérieurs restent gérés par
+// l'ancien report, inchangés, jamais ré-ouverts par la Modulation.
+const GRH_MODULATION_DEPUIS = "2026-11";
 // Solde cumulé APRÈS un mois donné (inclus) : somme chronologique des deltas de tous les mois déclarés
-// jusqu'à ce mois-là. Reconstruit à la volée depuis declarationsHeures — jamais figé en base séparément,
-// donc toujours cohérent même si un mois passé est corrigé après coup (même principe que les reports).
+// jusqu'à ce mois-là, à partir de GRH_MODULATION_DEPUIS seulement. Reconstruit à la volée depuis
+// declarationsHeures — jamais figé en base séparément, donc toujours cohérent même si un mois passé est
+// corrigé après coup (même principe que les reports).
 function grhModulationListeChrono(g){
-  return (g.declarationsHeures||[]).slice().sort((a,b)=> a.mois.localeCompare(b.mois));
+  return (g.declarationsHeures||[]).filter(d=>d.mois>=GRH_MODULATION_DEPUIS).slice().sort((a,b)=> a.mois.localeCompare(b.mois));
 }
 function grhModulationSoldeApres(g, mois){
   let cum = 0;
@@ -9966,6 +9978,57 @@ function grhModulationSoldeEntrant(g){
 function grhModulationStatutBadge(d){
   const s = grhHeuresStatus(d);
   return `<span class="badge outline">${s.label}</span>`;
+}
+// MAJ 17/12/2026 (QCM Rémi — code couleur verrouillé) : point de vérité UNIQUE pour la couleur/l'emoji de
+// tout affichage de solde modulation, convention standard Rémi 🟢 sain / 🟡 vigilance / 🔴 alerte appliquée
+// au solde : 🔴 négatif (dette à rattraper), 🟢 exactement 0 (compte soldé, rien à faire), 🟡 positif (crédit
+// en cours, à surveiller/consommer — un solde positif n'est PAS "terminé", d'où le jaune et non le vert).
+// Utilisé à la fois par l'onglet "⏳ Modulation" (solde entrant) et par le nouveau bloc de clôture de la
+// Déclaration mensuelle (solde du mois en cours) — jamais deux couleurs différentes pour le même solde.
+function grhModulationSoldeEmoji(solde){
+  return solde<0 ? "🔴" : solde===0 ? "🟢" : "🟡";
+}
+function grhModulationSoldeCouleurs(solde){
+  if (solde<0) return {ink:"#B3261E", bg:"#FBE7E5", border:"#B3261E"};
+  if (solde===0) return {ink:"#1A7A3D", bg:"#E7F3EA", border:"#1A7A3D"};
+  return {ink:"#8A5C04", bg:"#FFF6DC", border:"#C9960A"};
+}
+function grhModulationSoldeEncadreHTML(solde, titre){
+  const c = grhModulationSoldeCouleurs(solde);
+  const emoji = grhModulationSoldeEmoji(solde);
+  return `<div style="display:flex;align-items:center;gap:14px;background:${c.bg};border:1px solid ${c.border};border-radius:10px;padding:12px 16px;margin:12px 0">
+    <div style="font-size:26px;font-weight:700;color:${c.ink}">${emoji} ${solde>0?"+":""}${solde} h</div>
+    <div style="font-size:12px;color:${c.ink}">${esc(titre)}</div>
+  </div>`;
+}
+// MAJ 17/12/2026 (QCM Rémi — "bloc spécifique pour clôturer le mois") : bloc récapitulatif Modulation en
+// bas de CHAQUE carte mensuelle d'Océane (mois ≥ GRH_MODULATION_DEPUIS), avec les 4 informations demandées
+// réunies au même endroit (jusque-là éparpillées entre le champ "Nb heures total déclaré" et l'onglet
+// Modulation séparé) : heures totales à payer, heures totales réalisées hors modulation, reliquat modulation
+// utilisé ce mois (oui/non + combien), et le solde modulation mis à jour — dans l'encadré couleur verrouillé
+// par QCM (🔴 négatif / 🟢 zéro / 🟡 positif, voir grhModulationSoldeEncadreHTML/grhModulationSoldeCouleurs).
+function grhModulationBlocClotureHTML(g, d){
+  const heuresPayees = grhHeuresTotalAPayer(d);
+  const heuresReelles = grhModulationHeuresReellesMois(d);
+  const consomme = grhModulationHeuresConsommeesMois(d);
+  const ajustement = d.modulationAjustementManuel || 0;
+  const soldeMois = grhModulationSoldeApres(g, d.mois);
+  const c = grhModulationSoldeCouleurs(soldeMois);
+  const emoji = grhModulationSoldeEmoji(soldeMois);
+  const cloturee = grhHeuresCloturee(d);
+  return `<div style="margin:10px 0;padding:10px 12px;background:${c.bg};border:1.5px solid ${c.border};border-radius:10px">
+    <div style="font-weight:800;font-size:12.5px;margin-bottom:6px;color:${c.ink}">⏳ Bilan Modulation — ${esc(grhReunionMoisLabel(d.mois))} ${cloturee?"(mois clôturé)":"(provisoire — avant clôture)"}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;font-size:11.5px;margin-bottom:8px">
+      <div><div style="color:var(--ink-2)">Heures totales à payer</div><div style="font-weight:700">${heuresPayees} h</div></div>
+      <div><div style="color:var(--ink-2)">Heures totales réalisées (hors modulation)</div><div style="font-weight:700">${heuresReelles} h</div></div>
+      <div><div style="color:var(--ink-2)">Reliquat modulation utilisé ce mois</div><div style="font-weight:700">${consomme>0?`✅ Oui — ${consomme} h`:"Non"}</div></div>
+      ${ajustement ? `<div><div style="color:var(--ink-2)">Ajustement manuel</div><div style="font-weight:700">${ajustement>0?"+":""}${ajustement} h</div></div>` : ""}
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="font-size:22px;font-weight:800;color:${c.ink}">${emoji} ${soldeMois>0?"+":""}${soldeMois} h</div>
+      <div style="font-size:11.5px;color:${c.ink}">Solde modulation mis à jour — ${cloturee?"à reporter au mois suivant":"calcul provisoire, se fige à la clôture par Ala"}</div>
+    </div>
+  </div>`;
 }
 // MAJ 16/12/2026 (demande Rémi, QCM — "en plus" du calcul automatique, pas un remplacement) : popup
 // d'ajustement manuel du mois, pour les heures réellement travaillées mais sciemment NON rémunérées ce
@@ -10012,37 +10075,14 @@ async function grhEnregistrerModulationAjustement(code, declId){
     `Ajustement manuel modulation modifié (${grhReunionMoisLabel(decl.mois)})`);
   toast("💾 Ajustement modulation enregistré — "+grhLabel(code));
 }
-async function poserGrhModulationJour(code){
-  if (code!=="OC") return; // scope verrouillé — Océane uniquement pour l'instant
-  const g = grhOf(code);
-  const dateEl = document.getElementById(`grh_modulation_date_${code}`);
-  const heuresEl = document.getElementById(`grh_modulation_heures_${code}`);
-  const dateStr = (dateEl ? dateEl.value : "").trim();
-  const heuresRaw = heuresEl ? heuresEl.value : "";
-  if (!dateStr){ toast("⚠️ Merci d'indiquer la date de la journée de modulation"); return; }
-  const heures = heuresRaw ? Math.round(parseFloat(heuresRaw)*100)/100 : NaN;
-  if (isNaN(heures) || heures<=0){ toast("⚠️ Merci d'indiquer le nombre d'heures à créditer"); return; }
-  const mois = dateStr.slice(0,7);
-  const decl = (g.declarationsHeures||[]).find(d=>d.mois===mois);
-  if (!decl){ toast(`⚠️ Aucune déclaration ouverte pour ${grhReunionMoisLabel(mois)} — ouvrez d'abord ce mois dans "Déclaration mensuelle"`); return; }
-  if (grhHeuresCloturee(decl)){ toast("⚠️ Ce mois est déjà clôturé (vérifié par Ala) — impossible d'ajouter un jour de modulation"); return; }
-  if ((decl.jours||[]).some(j=>j.date===dateStr)){ toast("⚠️ Un jour est déjà déclaré à cette date — supprimez-le d'abord si besoin"); return; }
-  const soldeDispo = grhModulationSoldeApres(g, grhHeuresMoisPrecedentCle(mois));
-  if (heures > soldeDispo){ toast(`⚠️ Solde modulation disponible insuffisant (${soldeDispo} h) — la journée sera quand même enregistrée mais merci de vérifier avec Rémi/Mélissa`); }
-  const nouveauJour = { date: dateStr, matinDebut:null, matinFin:null, apresMidiDebut:null, apresMidiFin:null, cpManuel:false, modulation:true, heuresCreditees: heures };
-  const jours = [...(decl.jours||[]), nouveauJour];
-  const historique = [...(decl.historique||[]), {when: nowIso(), who: identity, action: `Jour de modulation posé le ${fmtDateFR(dateStr)} — ${heures} h créditée${heures>1?"s":""}`}];
-  const declarationsHeures = (g.declarationsHeures||[]).map(d=> d.id===decl.id ? {...decl, jours, historique} : d);
-  // MAJ 16/12/2026 (demande Rémi, QCM) : notification automatique sur le fil de discussion GRH dédié
-  // (même principe que les demandes de CP) — Océane peut désormais poser elle-même un jour de modulation
-  // (en plus de Rémi/Mélissa/Ala), donc Rémi/Mélissa/Ala doivent être alertés sans avoir à aller chercher
-  // l'info. L'"approbation" reste ensuite la chaîne de validation déjà existante du mois (Rémi + Mélissa,
-  // puis vérification finale d'Ala) — aucune chaîne de validation séparée propre à ce jour.
-  const discussionGrh = [...(g.discussionGrh||[]), {who:identity, when:nowIso(), system:true,
-    text: `⏳ Jour de modulation posé le ${fmtDateFR(dateStr)} (${heures} h créditée${heures>1?"s":""}) par ${grhLabel(identity)} — à valider via la déclaration mensuelle de ${grhReunionMoisLabel(mois)} (Rémi + Mélissa, puis vérification Ala).`}];
-  await saveGrh(code, {declarationsHeures, discussionGrh}, [{field:"Modulation", before:"—", after:`Jour posé le ${fmtDateFR(dateStr)} (${heures} h)`}], `Modulation — jour posé le ${fmtDateFR(dateStr)} (${grhReunionMoisLabel(mois)})`);
-  toast("⏳ Jour de modulation posé — "+grhLabel(code));
-}
+// MAJ 17/12/2026 (QCM Rémi) : l'ancien mini-formulaire séparé "poser un jour de modulation"
+// (poserGrhModulationJour, date+heures tapés à la main) est supprimé — poser un jour de modulation se fait
+// désormais directement dans la fiche de saisie du jour en cours (case "🔁 Modulation", voir
+// grhHeuresJourFormHTML/saveGrhHeuresJour), comme pour Jour férié. La notification automatique sur le fil de
+// discussion GRH qu'il envoyait n'a pas d'équivalent pour l'instant via ce nouveau chemin — à réévaluer si
+// Rémi la redemande. retirerGrhModulationJour ci-dessous reste utilisé par le bouton "Retirer" de la liste
+// récapitulative multi-mois plus bas (grhRenderModulationTabHTML) ; supprimer un jour de modulation via le
+// bouton 🗑️ générique de la fiche mensuelle (deleteGrhHeuresJour) fonctionne tout aussi bien.
 async function retirerGrhModulationJour(code, declId, dateStr){
   if (!(identity==="RE"||identity==="ME"||identity==="AC")) return;
   const g = grhOf(code);
@@ -10060,8 +10100,6 @@ async function retirerGrhModulationJour(code, declId, dateStr){
 function grhRenderModulationTabHTML(code, g){
   const list = grhModulationListeChrono(g);
   const soldeEntrant = grhModulationSoldeEntrant(g);
-  const soldeCouleur = soldeEntrant>0 ? '#2E7D46' : soldeEntrant<0 ? '#B3261E' : '#667';
-  const soldeFond = soldeEntrant>0 ? '#E7F3EA' : soldeEntrant<0 ? '#FBE7E5' : '#EEF1F4';
   const canManage = (identity==="RE"||identity==="ME"||identity==="AC");
   const th = `padding:6px 7px;text-align:left;border-bottom:1.5px solid var(--border);font-size:11px;color:var(--ink-2)`;
   const td = `padding:6px 7px;border-bottom:1px solid var(--border)`;
@@ -10070,7 +10108,7 @@ function grhRenderModulationTabHTML(code, g){
     const paye = grhHeuresObjectifAjuste(g, d.mois);
     const solde = grhModulationSoldeApres(g, d.mois);
     const deltaTxt = delta==null ? "—" : `${delta>0?"+":""}${delta} h`;
-    const deltaCouleur = delta==null ? 'inherit' : delta>0?'#2E7D46':delta<0?'#B3261E':'#667';
+    const deltaCouleur = delta==null ? 'inherit' : grhModulationSoldeCouleurs(delta).ink;
     const soldeTxt = `${solde>0?"+":""}${solde} h`;
     const ajustement = d.modulationAjustementManuel || 0;
     const cloturee = grhHeuresCloturee(d);
@@ -10088,7 +10126,7 @@ function grhRenderModulationTabHTML(code, g){
       <td style="${td};text-align:right">${consomme ? `<span style="color:#B3261E;font-weight:700">-${consomme} h</span>` : `<span style="color:var(--ink-2)">—</span>`}</td>
       <td style="${td};text-align:right">${ajustementCell}</td>
       <td style="${td};text-align:right;color:${deltaCouleur};font-weight:700">${deltaTxt}</td>
-      <td style="${td};text-align:right;font-weight:700;color:${solde>0?'#2E7D46':solde<0?'#B3261E':'#667'}">${soldeTxt}</td>
+      <td style="${td};text-align:right;font-weight:700;color:${grhModulationSoldeCouleurs(solde).ink}">${grhModulationSoldeEmoji(solde)} ${soldeTxt}</td>
       <td style="${td}">${grhModulationStatutBadge(d)}</td>
     </tr>${grhModulationAjustementOpen===d.id ? `<tr><td colspan="8" style="${td};background:var(--surface)">${grhModulationAjustementFormHTML(code, d)}</td></tr>` : ""}`;
   }).join("");
@@ -10096,10 +10134,7 @@ function grhRenderModulationTabHTML(code, g){
   list.forEach(d=> (d.jours||[]).forEach(j=>{ if (j.modulation) joursModulation.push({...j, declId:d.id, mois:d.mois, cloturee:grhHeuresCloturee(d)}); }));
   joursModulation.sort((a,b)=> b.date.localeCompare(a.date));
   return `
-    <div style="display:flex;align-items:center;gap:14px;background:${soldeFond};border:1px solid ${soldeCouleur};border-radius:10px;padding:12px 16px;margin:12px 0">
-      <div style="font-size:26px;font-weight:700;color:${soldeCouleur}">${soldeEntrant>0?"+":""}${soldeEntrant} h</div>
-      <div style="font-size:12px;color:${soldeCouleur}">Solde modulation actuel (mois clôturés)</div>
-    </div>
+    ${grhModulationSoldeEncadreHTML(soldeEntrant, "Solde modulation actuel (mois clôturés)")}
     <div class="demo-label">Compteur propre à Océane. Tant qu'un mois n'est pas clôturé par Ala, seule la consommation de jours de modulation posés (+ l'ajustement manuel) corrige le solde en temps réel. À la clôture, le delta final s'ajoute : heures réellement travaillées (hors modulation) − heures payées (contrat) − heures de modulation consommées + ajustement manuel — reporté au mois suivant (positif ou négatif, sans plafond). Les heures d'un jour de modulation posé comptent, elles, tout de suite dans les heures déclarées à payer (voir "🧮 Nb heures total déclaré" ci-dessus).</div>
     ${list.length ? `<div style="overflow-x:auto;margin-top:10px">
       <table style="width:100%;border-collapse:collapse;font-size:11.5px">
@@ -10107,15 +10142,7 @@ function grhRenderModulationTabHTML(code, g){
         ${rows}
       </table>
     </div>` : `<div class="demo-label" style="margin-top:10px">Aucun mois déclaré pour l'instant.</div>`}
-    <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border)">
-      <div style="font-weight:800;font-size:12.5px;margin-bottom:8px">➕ Poser un jour de modulation</div>
-      <div class="field-grid">
-        <div class="field"><span class="lbl">Date</span><input type="date" id="grh_modulation_date_${esc(code)}"></div>
-        <div class="field"><span class="lbl">Heures à créditer</span><input type="number" step="0.5" min="0" id="grh_modulation_heures_${esc(code)}" value="${soldeEntrant>0?soldeEntrant:""}"></div>
-      </div>
-      <button class="btn btn-primary1 btn-sm" style="margin-top:8px" onclick="poserGrhModulationJour('${esc(code)}')">✅ Enregistrer cette journée de modulation</button>
-      <div class="demo-label" style="margin-top:6px">Le mois correspondant à la date choisie doit déjà être ouvert dans "📝 Déclaration mensuelle".</div>
-    </div>
+    <div class="demo-label" style="margin-top:12px">🔁 Pour poser un jour de modulation, ouvrez le mois concerné dans "📝 Déclaration mensuelle" puis cochez la case "Modulation" en ajoutant le jour — plus besoin de repasser par ici.</div>
     ${joursModulation.length ? `<div style="margin-top:14px">
       <div style="font-weight:800;font-size:12.5px;margin-bottom:6px">Journées de modulation posées</div>
       ${joursModulation.map(j=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;font-size:11.5px;border-top:1px solid var(--border)">
@@ -10175,15 +10202,18 @@ function grhHeuresHistoriqueTableHTML(code, g, list){
     const report = grhHeuresCloturee(d) ? grhHeuresReportSortant(g, d) : null;
     const status = grhHeuresStatus(d);
     const cpJours = grhHeuresCpJoursMois(g, d.mois);
-    const ecartCouleur = ecart==null ? 'inherit' : (Math.abs(ecart)<0.05 ? '#006300' : '#6b5400');
-    const ecartTxt = ecart==null ? "—" : (Math.abs(ecart)<0.05 ? "0 h ✅" : `${ecart>0?"+":""}${ecart} h`);
+    // MAJ 17/12/2026 : écart/report classiques masqués pour Océane à partir de GRH_MODULATION_DEPUIS (la
+    // Modulation remplace ce calcul pour elle — un seul compteur affiché, voir sous-onglet "Modulation").
+    const estModulationOC = code==="OC" && d.mois>=GRH_MODULATION_DEPUIS;
+    const ecartCouleur = estModulationOC ? 'var(--ink-2)' : (ecart==null ? 'inherit' : (Math.abs(ecart)<0.05 ? '#006300' : '#6b5400'));
+    const ecartTxt = estModulationOC ? "voir Modulation" : (ecart==null ? "—" : (Math.abs(ecart)<0.05 ? "0 h ✅" : `${ecart>0?"+":""}${ecart} h`));
     const isOpen = expandMois===d.mois;
     const ligne = `<tr style="cursor:pointer" onclick="grhHeuresHistoriqueExpand['${esc(code)}']=(grhHeuresHistoriqueExpand['${esc(code)}']==='${esc(d.mois)}'?null:'${esc(d.mois)}');renderTab7()">
       <td style="${td}">${isOpen?'▾':'▸'} <b>${esc(grhReunionMoisLabel(d.mois))}</b></td>
       <td style="${td};text-align:right">${total} h</td>
       <td style="${td};text-align:right">${objectif!=null?objectif+" h":"—"}</td>
       <td style="${td};text-align:right;color:${ecartCouleur};font-weight:700">${ecartTxt}</td>
-      <td style="${td};text-align:right">${report!=null?`${report>0?"+":""}${report} h`:"—"}</td>
+      <td style="${td};text-align:right">${estModulationOC ? "—" : (report!=null?`${report>0?"+":""}${report} h`:"—")}</td>
       <td style="${td};text-align:right">${cpJours>0?`🏖️ ${cpJours} j`:"—"}</td>
       <td style="${td}">${status.label}</td>
     </tr>`;
@@ -10205,15 +10235,21 @@ function grhHeuresFormHTML(code, g){
   // delta de chaque mois contre les heures CONTRACTUELLES À PLAT (jamais ajustées par un report), pour ne
   // jamais compter deux fois le même écart. Aucun changement pour les autres salarié(e)s.
   const reportAuto = (code==="OC") ? 0 : grhHeuresReportAuto(g, moisDefaut);
+  // MAJ 17/12/2026 (QCM Rémi — "un seul compteur, zéro doublon") : pour Océane, le report classique est
+  // intégralement remplacé par la Modulation à partir de GRH_MODULATION_DEPUIS — le champ "Report entrant"
+  // n'est plus affiché pour elle du tout (createGrhDeclarationHeures se rabat proprement sur 0 h si
+  // l'élément est absent du DOM).
+  const aReportClassique = code!=="OC";
   return `
     <div class="grh-abs-card" style="border-color:var(--tab7-strong)">
       <div style="font-weight:800;font-size:12.5px;margin-bottom:8px;color:var(--tab7-ink)">Ouvrir un nouveau mois de déclaration</div>
       <div class="field-grid">
         <div class="field"><span class="lbl">Mois</span><input type="month" id="grh_heuresMois_${esc(code)}" value="${esc(moisDefaut)}"></div>
-        <div class="field"><span class="lbl">Report entrant (h dues en entrant dans le mois)</span><input type="number" step="0.5" id="grh_heuresReport_${esc(code)}" value="${reportAuto}"></div>
+        ${aReportClassique ? `<div class="field"><span class="lbl">Report entrant (h dues en entrant dans le mois)</span><input type="number" step="0.5" id="grh_heuresReport_${esc(code)}" value="${reportAuto}"></div>` : ""}
         <div class="field" style="grid-column:1/-1"><span class="lbl">Mention complémentaire (facultatif)</span><textarea id="grh_heuresComment_${esc(code)}" rows="2" placeholder="Précision si besoin"></textarea></div>
       </div>
-      ${g.heuresMensuelContrat!=null ? `<div class="demo-label" style="margin-top:6px">📄 Heures mensuel contrat : ${g.heuresMensuelContrat} h/mois${g.heuresHebdo!=null?` (${g.heuresHebdo} h/semaine)`:""} — l'objectif sera ajusté automatiquement selon les congés/arrêts maladie déclarés ce mois-là, puis le report entrant ci-dessus sera ajouté.</div>` : `<div class="demo-label" style="margin-top:6px">⚠️ Heures mensuel contrat non renseigné dans la fiche — aucun écart ne pourra être calculé pour ce mois.</div>`}
+      ${!aReportClassique ? `<div class="demo-label" style="margin-top:6px">🔁 Report classique remplacé par le compteur Modulation pour Océane (voir le sous-onglet "Modulation") — rien à saisir ici.</div>` : ""}
+      ${g.heuresMensuelContrat!=null ? `<div class="demo-label" style="margin-top:6px">📄 Heures mensuel contrat : ${g.heuresMensuelContrat} h/mois${g.heuresHebdo!=null?` (${g.heuresHebdo} h/semaine)`:""} — l'objectif sera ajusté automatiquement selon les congés/arrêts maladie déclarés ce mois-là${aReportClassique ? ", puis le report entrant ci-dessus sera ajouté" : ""}.</div>` : `<div class="demo-label" style="margin-top:6px">⚠️ Heures mensuel contrat non renseigné dans la fiche — aucun écart ne pourra être calculé pour ce mois.</div>`}
       <div style="display:flex;gap:8px;margin-top:8px">
         <button class="btn btn-primary1 btn-sm" onclick="createGrhDeclarationHeures('${esc(code)}')">✅ Ouvrir ce mois</button>
         <button class="btn btn-outline btn-sm" onclick="grhHeuresFormOpen=null;renderTab7()">Annuler</button>
@@ -10223,7 +10259,10 @@ function grhHeuresFormHTML(code, g){
 async function createGrhDeclarationHeures(code){
   const g = grhOf(code);
   const mois = document.getElementById(`grh_heuresMois_${code}`).value;
-  const reportStr = document.getElementById(`grh_heuresReport_${code}`).value;
+  // MAJ 17/12/2026 : le champ Report entrant n'est plus rendu pour Océane (remplacé par la Modulation) —
+  // lecture défensive, 0 h si l'élément est absent du DOM plutôt qu'une erreur.
+  const reportEl = document.getElementById(`grh_heuresReport_${code}`);
+  const reportStr = reportEl ? reportEl.value : "";
   const commentaire = (document.getElementById(`grh_heuresComment_${code}`).value||"").trim();
   if (!mois){ toast("⚠️ Merci d'indiquer le mois"); return; }
   if ((g.declarationsHeures||[]).some(d=>d.mois===mois)){ toast(`⚠️ Une déclaration existe déjà pour ${grhReunionMoisLabel(mois)} — ajoutez vos jours directement dans cette déclaration`); return; }
@@ -10269,15 +10308,42 @@ function grhHeuresJourToggleFerie(code, declId){
   const isFerie = chk && chk.checked;
   const sel = document.getElementById(`grh_hj_type_${code}_${declId}`);
   const isEcole = sel && sel.value==="ecole";
+  // MAJ 17/12/2026 (case Modulation intégrée) : férié et modulation sont mutuellement exclusifs — cocher
+  // l'un désactive l'autre, cohérent avec la priorité férié > modulation déjà en place dans grhHeuresJourTotal.
+  const modChk = document.getElementById(`grh_hj_modulation_${code}_${declId}`);
+  const isModulation = modChk && modChk.checked;
   const typeBox = document.getElementById(`grh_hj_typebox_${code}_${declId}`);
+  const modBox = document.getElementById(`grh_hj_modulation_box_${code}_${declId}`);
   const slotsBox = document.getElementById(`grh_hj_slots_${code}_${declId}`);
   const ecoleBox = document.getElementById(`grh_hj_ecoleh_${code}_${declId}`);
   const ferieBox = document.getElementById(`grh_hj_ferieh_${code}_${declId}`);
+  const modHBox = document.getElementById(`grh_hj_modulationh_${code}_${declId}`);
   if (sel) sel.disabled = isFerie;
+  if (modChk) modChk.disabled = isFerie;
   if (typeBox) typeBox.style.opacity = isFerie ? "0.4" : "1";
-  if (slotsBox) slotsBox.style.display = (isFerie || isEcole) ? "none" : "";
+  if (modBox) modBox.style.opacity = isFerie ? "0.4" : "1";
+  if (slotsBox) slotsBox.style.display = (isFerie || isEcole || isModulation) ? "none" : "";
   if (ecoleBox) ecoleBox.style.display = (!isFerie && isEcole) ? "" : "none";
   if (ferieBox) ferieBox.style.display = isFerie ? "" : "none";
+  if (modHBox) modHBox.style.display = (!isFerie && isModulation) ? "" : "none";
+}
+// MAJ 17/12/2026 (QCM Rémi — case "Modulation" intégrée directement à la saisie du jour, à la place du
+// mini-formulaire séparé supprimé). Mutuellement exclusive avec Jour férié (voir grhHeuresJourToggleFerie
+// ci-dessus) ; aucun forfait par défaut, champ laissé vide tant qu'il n'est pas rempli (confirmé par Rémi).
+function grhHeuresJourToggleModulation(code, declId){
+  const chk = document.getElementById(`grh_hj_modulation_${code}_${declId}`);
+  const isModulation = chk && chk.checked;
+  const ferieChk = document.getElementById(`grh_hj_ferie_${code}_${declId}`);
+  const isFerie = ferieChk && ferieChk.checked;
+  const sel = document.getElementById(`grh_hj_type_${code}_${declId}`);
+  const isEcole = sel && sel.value==="ecole";
+  const ferieBoxField = document.getElementById(`grh_hj_ferie_box_${code}_${declId}`);
+  const slotsBox = document.getElementById(`grh_hj_slots_${code}_${declId}`);
+  const modHBox = document.getElementById(`grh_hj_modulationh_${code}_${declId}`);
+  if (ferieChk) ferieChk.disabled = isModulation;
+  if (ferieBoxField) ferieBoxField.style.opacity = isModulation ? "0.4" : "1";
+  if (slotsBox) slotsBox.style.display = (isFerie || isEcole || isModulation) ? "none" : "";
+  if (modHBox) modHBox.style.display = isModulation ? "" : "none";
 }
 // MAJ 16/12/2026 (demande Rémi, QCM Planning) : le forfait École/Férié pré-rempli (champ éditable à la
 // saisie, jamais un calcul bloquant) n'est pas le même pour tout le monde — Océane est en modulation 24h/
@@ -10289,7 +10355,7 @@ function grhHeuresJourFormHTML(code, g, d){
   if (!editing) return "";
   const jourExistant = editing.date ? (d.jours||[]).find(j=>j.date===editing.date) : null;
   const forfaitDefaut = grhHeuresForfaitDefaut(code);
-  const j = jourExistant || {date:editing.date||"", matinDebut:"", matinFin:"", apresMidiDebut:"", apresMidiFin:"", cpManuel:false, typeJournee:"entreprise", heuresEcole:forfaitDefaut, ferie:false, heuresFerie:forfaitDefaut};
+  const j = jourExistant || {date:editing.date||"", matinDebut:"", matinFin:"", apresMidiDebut:"", apresMidiFin:"", cpManuel:false, typeJournee:"entreprise", heuresEcole:forfaitDefaut, ferie:false, heuresFerie:forfaitDefaut, modulation:false, heuresCreditees:null};
   // MAJ 11/11/2026 (demande Rémi) : détection auto depuis les absences déjà déclarées (si la date est déjà
   // connue) — n'affiche la case à cocher manuelle que si rien n'est détecté automatiquement, pour ne pas
   // dupliquer l'information. Un jour sans horaire ET sans CP (ni auto, ni manuel) est refusé à l'enregistrement
@@ -10302,7 +10368,14 @@ function grhHeuresJourFormHTML(code, g, d){
   const heuresEcoleVal = j.heuresEcole!=null ? j.heuresEcole : forfaitDefaut;
   const estFerie = !!j.ferie;
   const heuresFerieVal = j.heuresFerie!=null ? j.heuresFerie : forfaitDefaut;
-  const slotsCaches = estFerie || (aTypeJournee && typeJournee==="ecole");
+  // MAJ 17/12/2026 (QCM Rémi — case "Modulation" intégrée directement dans la saisie du jour, à la place du
+  // mini-formulaire séparé "poser un jour de modulation" de l'onglet Modulation, supprimé). Réservé à Océane
+  // (OC), comme le reste de la Modulation. PAS de forfait par défaut ici (confirmé par Rémi) : le nombre
+  // d'heures créditées varie d'un jour à l'autre, champ laissé vide tant qu'il n'est pas rempli.
+  const aModulation = code === "OC";
+  const estModulation = !!j.modulation;
+  const heuresCreditesVal = j.heuresCreditees!=null ? j.heuresCreditees : "";
+  const slotsCaches = estFerie || estModulation || (aTypeJournee && typeJournee==="ecole");
   return `
     <div class="grh-abs-card" style="border-color:var(--tab7-strong);margin-top:8px">
       <div style="font-weight:800;font-size:12.5px;margin-bottom:8px;color:var(--tab7-ink)">${jourExistant?"Modifier le":"Ajouter un"} jour — ${esc(grhReunionMoisLabel(d.mois))}</div>
@@ -10316,12 +10389,19 @@ function grhHeuresJourFormHTML(code, g, d){
             <option value="ecole" ${typeJournee==="ecole"?"selected":""}>🎓 2. École</option>
           </select>
         </div>` : ""}
-        <div class="field" id="grh_hj_ferie_box_${esc(code)}_${esc(d.id)}">
+        <div class="field" id="grh_hj_ferie_box_${esc(code)}_${esc(d.id)}" style="${estModulation?'opacity:.4':''}">
           <span class="lbl">Jour férié</span>
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:400">
-            <input type="checkbox" id="grh_hj_ferie_${esc(code)}_${esc(d.id)}" onchange="grhHeuresJourToggleFerie('${esc(code)}','${esc(d.id)}')" ${estFerie?"checked":""}> 📅 Chômé et payé (ex. Noël)
+            <input type="checkbox" id="grh_hj_ferie_${esc(code)}_${esc(d.id)}" onchange="grhHeuresJourToggleFerie('${esc(code)}','${esc(d.id)}')" ${estFerie?"checked":""} ${estModulation?"disabled":""}> 📅 Chômé et payé (ex. Noël)
           </label>
         </div>
+        ${aModulation ? `
+        <div class="field" id="grh_hj_modulation_box_${esc(code)}_${esc(d.id)}" style="${estFerie?'opacity:.4':''}">
+          <span class="lbl">🔁 Modulation</span>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:400">
+            <input type="checkbox" id="grh_hj_modulation_${esc(code)}_${esc(d.id)}" onchange="grhHeuresJourToggleModulation('${esc(code)}','${esc(d.id)}')" ${estModulation?"checked":""} ${estFerie?"disabled":""}> Jour de repos modulation posé
+          </label>
+        </div>` : ""}
       </div>
       <div id="grh_hj_slots_${esc(code)}_${esc(d.id)}" class="field-grid" style="${slotsCaches?"display:none;":""}margin-top:6px">
         <div class="field"><span class="lbl">Matin — début</span><input type="time" id="grh_hj_mD_${esc(code)}_${esc(d.id)}" value="${esc(j.matinDebut||"")}"></div>
@@ -10338,6 +10418,11 @@ function grhHeuresJourFormHTML(code, g, d){
         <div class="field"><span class="lbl">Heures (forfait jour férié)</span><input type="number" step="0.5" min="0" id="grh_hj_ferieh_val_${esc(code)}_${esc(d.id)}" value="${esc(heuresFerieVal)}"></div>
         <div class="demo-label" style="align-self:center">📅 Jour férié chômé → heures qu'elle aurait normalement eues ce jour, payées sans être travaillées.</div>
       </div>
+      ${aModulation ? `
+      <div id="grh_hj_modulationh_${esc(code)}_${esc(d.id)}" class="field-grid" style="${estModulation?"":"display:none;"}margin-top:6px">
+        <div class="field"><span class="lbl">Heures créditées (modulation)</span><input type="number" step="0.5" min="0" id="grh_hj_modulationh_val_${esc(code)}_${esc(d.id)}" value="${esc(heuresCreditesVal)}" placeholder="0"></div>
+        <div class="demo-label" style="align-self:center">🔁 Jour de modulation posé → compte tout de suite dans les heures à payer ce mois-ci, ET débite directement le solde Modulation (voir le sous-onglet "Modulation").</div>
+      </div>` : ""}
       <div class="field" style="margin-top:6px">
         <span class="lbl">Jour CP / absence</span>
         ${autoInfo
@@ -10363,12 +10448,20 @@ async function saveGrhHeuresJour(code, declId){
   // pour les autres codes → typeSel est null, typeJournee reste "entreprise" par défaut, inoffensif).
   const ferieCheckbox = document.getElementById(`${pfx}ferie_${code}_${declId}`);
   const ferie = ferieCheckbox ? !!ferieCheckbox.checked : false;
+  // MAJ 17/12/2026 (QCM Rémi — case Modulation intégrée) : priorité Jour férié > Modulation > École >
+  // créneaux normaux, cohérent avec grhHeuresJourTotal. grh_hj_modulation_* n'existe que pour Océane (OC) —
+  // modulationCheckbox est null pour tout autre code, modulation reste false, inoffensif.
+  const modulationCheckbox = document.getElementById(`${pfx}modulation_${code}_${declId}`);
+  const modulation = modulationCheckbox ? !!modulationCheckbox.checked : false;
   const typeSel = document.getElementById(`${pfx}type_${code}_${declId}`);
   const typeJournee = typeSel ? typeSel.value : "entreprise";
-  let matinDebut=null, matinFin=null, apresMidiDebut=null, apresMidiFin=null, heuresEcole=null, heuresFerie=null;
+  let matinDebut=null, matinFin=null, apresMidiDebut=null, apresMidiFin=null, heuresEcole=null, heuresFerie=null, heuresCreditees=null;
   if (ferie){
     const v = document.getElementById(`${pfx}ferieh_val_${code}_${declId}`);
     heuresFerie = v ? Math.round(parseFloat(v.value||"0")*100)/100 : 0;
+  } else if (modulation){
+    const v = document.getElementById(`${pfx}modulationh_val_${code}_${declId}`);
+    heuresCreditees = v ? Math.round(parseFloat(v.value||"0")*100)/100 : 0;
   } else if (typeSel && typeJournee==="ecole"){
     const v = document.getElementById(`${pfx}ecoleh_val_${code}_${declId}`);
     heuresEcole = v ? Math.round(parseFloat(v.value||"0")*100)/100 : 0;
@@ -10383,17 +10476,18 @@ async function saveGrhHeuresJour(code, declId){
   if (!dateStr){ toast("⚠️ Merci d'indiquer la date"); return; }
   if (!dateStr.startsWith(decl.mois)){ toast(`⚠️ Cette date n'est pas dans ${grhReunionMoisLabel(decl.mois)}`); return; }
   const nouveauJour = {date: dateStr, matinDebut, matinFin, apresMidiDebut, apresMidiFin, cpManuel: !!cpManuel,
-    typeJournee: typeSel ? typeJournee : undefined, heuresEcole, ferie, heuresFerie};
+    typeJournee: typeSel ? typeJournee : undefined, heuresEcole, ferie, heuresFerie, modulation, heuresCreditees};
   // MAJ 11/11/2026 (demande Rémi) : un jour ne peut plus être enregistré totalement vide (ni horaire, ni CP)
   // — c'est ce qui produisait un "0 h" fantôme dans le calcul mensuel/hebdo (le calcul lui-même était déjà
   // correct, confirmé par test direct). Exception automatique si le jour tombe dans une absence CP/maladie
   // déjà déclarée (g.absences), ou si l'utilisateur coche manuellement "Jour CP" pour un cas pas encore
   // déclaré ailleurs — "automatique ET manuel" (confirmé par Rémi). MAJ 16/12/2026 : un jour École ou Férié à
   // 0h saisi explicitement reste refusé lui aussi (même garde-fou), pour éviter un "0 h" fantôme silencieux.
+  // MAJ 17/12/2026 : même garde-fou pour un jour Modulation à 0h (pas de forfait par défaut, confirmé Rémi).
   const aucuneHeure = grhHeuresJourTotal(nouveauJour) === 0;
   const auto = grhJourAbsenceInfo(g, dateStr);
   if (aucuneHeure && !auto && !cpManuel){
-    toast("⚠️ Merci de renseigner au moins un créneau horaire, un forfait École/Jour férié, ou de cocher « Jour CP ».");
+    toast("⚠️ Merci de renseigner au moins un créneau horaire, un forfait École/Jour férié, un nombre d'heures de modulation, ou de cocher « Jour CP ».");
     return;
   }
   const ancienJour = (decl.jours||[]).find(j=>j.date===dateStr);
@@ -10401,7 +10495,7 @@ async function saveGrhHeuresJour(code, declId){
     ? (decl.jours||[]).map(j=> j.date===dateStr ? nouveauJour : j)
     : [...(decl.jours||[]), nouveauJour];
   const avant = ancienJour ? `${ancienJour.matinDebut||"—"}-${ancienJour.matinFin||"—"} / ${ancienJour.apresMidiDebut||"—"}-${ancienJour.apresMidiFin||"—"} (${grhHeuresJourTotal(ancienJour)} h)` : "—";
-  const apres = ferie ? `📅 Jour férié (${heuresFerie} h)` : (typeSel && typeJournee==="ecole") ? `🎓 École (${heuresEcole} h)` : `${matinDebut||"—"}-${matinFin||"—"} / ${apresMidiDebut||"—"}-${apresMidiFin||"—"} (${grhHeuresJourTotal(nouveauJour)} h)`;
+  const apres = ferie ? `📅 Jour férié (${heuresFerie} h)` : modulation ? `🔁 Modulation (${heuresCreditees} h)` : (typeSel && typeJournee==="ecole") ? `🎓 École (${heuresEcole} h)` : `${matinDebut||"—"}-${matinFin||"—"} / ${apresMidiDebut||"—"}-${apresMidiFin||"—"} (${grhHeuresJourTotal(nouveauJour)} h)`;
   const modifJournal = [...(decl.modifJournal||[]), {when: nowIso(), who: identity, date: dateStr, avant, apres}];
   const declarationsHeures = (g.declarationsHeures||[]).map(d=> d.id===declId ? {...decl, jours, modifJournal} : d);
   grhHeuresJourFormOpen = null;
@@ -10554,11 +10648,11 @@ function grhHeuresCardHTML(code, g, d){
       <div><b>🕐 ${esc(grhReunionMoisLabel(d.mois))}</b> — ${grhHeuresMoisTotal(d)} h saisies</div>
       <span class="doc-desc" style="margin:0">Ouvert par ${esc(grhLabel(d.createdBy)||d.createdBy||"—")} le ${d.createdAt?new Date(d.createdAt).toLocaleDateString('fr-FR'):"—"}</span>
     </div>
-    <div style="margin:6px 0">${grhHeuresEcartBadge(g, d)}</div>
-    ${code==="OC" ? `<div style="margin:6px 0;padding:8px 12px;background:#FFE8CC;border:1.5px solid #D9822B;border-radius:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span style="font-size:17px;font-weight:800;color:#8a4b00">${grhModulationSoldeEntrant(g)>0?"+":""}${grhModulationSoldeEntrant(g)} h</span>
-      <span style="font-size:11.5px;color:#8a4b00">⏳ Solde modulation — report du mois précédent (fixe tout le mois, voir onglet "Modulation")</span>
-    </div>` : ""}
+    <div style="margin:6px 0">${code==="OC" ? "" : grhHeuresEcartBadge(g, d)}</div>
+    ${code==="OC" ? (()=>{ const se=grhModulationSoldeEntrant(g); const c=grhModulationSoldeCouleurs(se); return `<div style="margin:6px 0;padding:8px 12px;background:${c.bg};border:1.5px solid ${c.border};border-radius:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="font-size:17px;font-weight:800;color:${c.ink}">${grhModulationSoldeEmoji(se)} ${se>0?"+":""}${se} h</span>
+      <span style="font-size:11.5px;color:${c.ink}">⏳ Solde modulation — report du mois précédent (remplace le report classique, fixe tout le mois, voir onglet "Modulation")</span>
+    </div>`; })() : ""}
     ${d.commentaire ? `<div class="doc-desc" style="margin-bottom:4px">💬 ${esc(d.commentaire)}</div>` : ""}
     ${peutModifier ? `<button class="btn btn-outline btn-sm" style="margin:4px 0" onclick="grhHeuresJourFormOpen={code:'${esc(code)}',declId:'${esc(d.id)}',date:null};renderTab7()">➕ Ajouter un jour</button>` : ""}
     ${grhHeuresJourFormOpen && grhHeuresJourFormOpen.code===code && grhHeuresJourFormOpen.declId===d.id ? grhHeuresJourFormHTML(code, g, d) : ""}
@@ -10582,10 +10676,7 @@ function grhHeuresCardHTML(code, g, d){
       </div>
       <div class="demo-label" style="margin-top:4px">Rempli automatiquement depuis les heures saisies ci-dessus (jours travaillés + jours de modulation compris — un jour de modulation compte bien comme "à payer"). Modifiable par Rémi, Mélissa ou Ala si besoin avant la paie.</div>
     </div>
-    ${code==="OC" ? `<div style="margin:6px 0;padding:8px 12px;background:#FFE8CC;border:1.5px solid #D9822B;border-radius:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span style="font-size:17px;font-weight:800;color:#8a4b00">${grhModulationSoldeApres(g, d.mois)>0?"+":""}${grhModulationSoldeApres(g, d.mois)} h</span>
-      <span style="font-size:11.5px;color:#8a4b00">⏳ Solde modulation — fin de mois, à reporter au mois suivant (mis à jour en temps réel à chaque jour de modulation posé${grhHeuresCloturee(d)?"":" — provisoire tant que le mois n'est pas clôturé par Ala"})</span>
-    </div>` : ""}
+    ${code==="OC" && d.mois>=GRH_MODULATION_DEPUIS ? grhModulationBlocClotureHTML(g, d) : ""}
     ${d.reportEntrant ? `<div class="doc-desc" style="margin-top:6px">↪️ Report entrant ce mois : ${d.reportEntrant>0?"+":""}${d.reportEntrant} h</div>` : ""}
     ${grhHeuresCloturee(d) ? `<div class="doc-desc" style="margin-top:2px">↩️ Report sortant vers le mois suivant : ${grhHeuresReportSortant(g,d)>0?"+":""}${grhHeuresReportSortant(g,d)} h</div>` : ""}
     ${grhHeuresCpJoursMois(g, d.mois)>0 ? `<div class="doc-desc" style="margin-top:2px">🏖️ CP posés ce mois (déjà intégrés à l'objectif ajusté ci-dessus) : ${grhHeuresCpJoursMois(g, d.mois)} j</div>` : ""}
