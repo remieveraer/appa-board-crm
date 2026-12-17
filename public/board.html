@@ -9951,17 +9951,30 @@ function grhModulationDeltaMois(g, d){
 // grhHeuresFormHTML/grhHeuresCardHTML/grhHeuresHistoriqueTableHTML) ; les mois antérieurs restent gérés par
 // l'ancien report, inchangés, jamais ré-ouverts par la Modulation.
 const GRH_MODULATION_DEPUIS = "2026-11";
+// MAJ 17/12/2026 (bug signalé par Rémi — -58.67h en prod malgré le fix, alors que la même logique donnait
+// bien +4h/0h en local) : la comparaison de chaînes "YYYY-MM" >= / > n'est fiable QUE si TOUS les mois sont
+// zéro-paddés (ex. "2026-09"). Un mois ancien stocké SANS padding (ex. "2026-9") se classerait, en
+// comparaison de chaînes, APRÈS "2026-11" ("9" > "1" au même rang de caractère) et serait donc à tort inclus
+// dans la Modulation — recréant exactement l'ancien bug de double comptage que GRH_MODULATION_DEPUIS était
+// censé éliminer. grhMoisVal() convertit "YYYY-M"/"YYYY-MM" en un entier comparable (année×12+mois),
+// indépendant de tout padding, utilisé partout où des clés de mois Modulation sont comparées.
+function grhMoisVal(mois){
+  const [y,m] = String(mois||"").split('-').map(Number);
+  return (y||0)*12 + (m||0);
+}
 // Solde cumulé APRÈS un mois donné (inclus) : somme chronologique des deltas de tous les mois déclarés
 // jusqu'à ce mois-là, à partir de GRH_MODULATION_DEPUIS seulement. Reconstruit à la volée depuis
 // declarationsHeures — jamais figé en base séparément, donc toujours cohérent même si un mois passé est
 // corrigé après coup (même principe que les reports).
 function grhModulationListeChrono(g){
-  return (g.declarationsHeures||[]).filter(d=>d.mois>=GRH_MODULATION_DEPUIS).slice().sort((a,b)=> a.mois.localeCompare(b.mois));
+  const seuil = grhMoisVal(GRH_MODULATION_DEPUIS);
+  return (g.declarationsHeures||[]).filter(d=>grhMoisVal(d.mois)>=seuil).slice().sort((a,b)=> grhMoisVal(a.mois)-grhMoisVal(b.mois));
 }
 function grhModulationSoldeApres(g, mois){
+  const seuil = grhMoisVal(mois);
   let cum = 0;
   for (const d of grhModulationListeChrono(g)){
-    if (d.mois > mois) break;
+    if (grhMoisVal(d.mois) > seuil) break;
     const delta = grhModulationDeltaMois(g, d);
     if (delta!=null) cum += delta;
   }
@@ -10204,7 +10217,7 @@ function grhHeuresHistoriqueTableHTML(code, g, list){
     const cpJours = grhHeuresCpJoursMois(g, d.mois);
     // MAJ 17/12/2026 : écart/report classiques masqués pour Océane à partir de GRH_MODULATION_DEPUIS (la
     // Modulation remplace ce calcul pour elle — un seul compteur affiché, voir sous-onglet "Modulation").
-    const estModulationOC = code==="OC" && d.mois>=GRH_MODULATION_DEPUIS;
+    const estModulationOC = code==="OC" && grhMoisVal(d.mois)>=grhMoisVal(GRH_MODULATION_DEPUIS);
     const ecartCouleur = estModulationOC ? 'var(--ink-2)' : (ecart==null ? 'inherit' : (Math.abs(ecart)<0.05 ? '#006300' : '#6b5400'));
     const ecartTxt = estModulationOC ? "voir Modulation" : (ecart==null ? "—" : (Math.abs(ecart)<0.05 ? "0 h ✅" : `${ecart>0?"+":""}${ecart} h`));
     const isOpen = expandMois===d.mois;
@@ -10676,7 +10689,7 @@ function grhHeuresCardHTML(code, g, d){
       </div>
       <div class="demo-label" style="margin-top:4px">Rempli automatiquement depuis les heures saisies ci-dessus (jours travaillés + jours de modulation compris — un jour de modulation compte bien comme "à payer"). Modifiable par Rémi, Mélissa ou Ala si besoin avant la paie.</div>
     </div>
-    ${code==="OC" && d.mois>=GRH_MODULATION_DEPUIS ? grhModulationBlocClotureHTML(g, d) : ""}
+    ${code==="OC" && grhMoisVal(d.mois)>=grhMoisVal(GRH_MODULATION_DEPUIS) ? grhModulationBlocClotureHTML(g, d) : ""}
     ${d.reportEntrant ? `<div class="doc-desc" style="margin-top:6px">↪️ Report entrant ce mois : ${d.reportEntrant>0?"+":""}${d.reportEntrant} h</div>` : ""}
     ${grhHeuresCloturee(d) ? `<div class="doc-desc" style="margin-top:2px">↩️ Report sortant vers le mois suivant : ${grhHeuresReportSortant(g,d)>0?"+":""}${grhHeuresReportSortant(g,d)} h</div>` : ""}
     ${grhHeuresCpJoursMois(g, d.mois)>0 ? `<div class="doc-desc" style="margin-top:2px">🏖️ CP posés ce mois (déjà intégrés à l'objectif ajusté ci-dessus) : ${grhHeuresCpJoursMois(g, d.mois)} j</div>` : ""}
