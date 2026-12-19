@@ -3061,7 +3061,12 @@ function buildDemoSeed(){
     {id:"ME", posteTitre:"Co-Directrice Générale", typeContrat:"GERANT_TNS", dateEmbauche:"01/10/2024", dateFinContrat:"", dateNaissance:"", numCCN:"3127", heuresHebdo:35, avenants:[], soldeCP:{n1:0,nEnCours:0}, absences:[]},
     {id:"CG", posteTitre:"Assistante Administrative Bureau", typeContrat:"CDI", dateEmbauche:"10/03/2025", dateFinContrat:"", dateNaissance:"", numCCN:"3127", tauxHoraireBrut:12.31, heuresMensuelContrat:130, heuresHebdo:30,
       avenants:[{date:"10/06/2025", numero:"N1", note:"Passage CDD → CDI"}, {date:"01/10/2026", numero:"N4", note:"En cours de signature — aucune modification d'heures/taux, poste et coefficient (421, à confirmer)"}], soldeCP:{n1:13,nEnCours:7.5}, absences:[]},
-    {id:"OC", posteTitre:"Assistante Coordinatrice de Terrain (apprentissage)", typeContrat:"APPRENTISSAGE", dateEmbauche:"09/07/2026", dateFinContrat:"30/06/2028", dateNaissance:"", numCCN:"3127", tauxHoraireBrut:5.293, heuresHebdo:35, avenants:[], soldeCP:{n1:0,nEnCours:-1.79}, absences:[]},
+    // MAJ 19/12/2026 (demande Rémi) : Océane est passée d'Apprentissage à CDI modulable, 20h/semaine
+    // (cohérent avec heuresMensuelContrat=86,67 h/mois découvert en prod lors du bug Modulation —
+    // 20×52/12=86,67). tauxHoraireBrut CDI non communiqué, laissé à null plutôt qu'inventé (c'est un seed
+    // de bootstrap local — la fiche réelle en production garde de toute façon ses propres valeurs stockées,
+    // à corriger là-bas par Rémi/Ala directement dans le CRM, pas via ce seed).
+    {id:"OC", posteTitre:"Assistante Coordinatrice de Terrain", typeContrat:"CDI", dateEmbauche:"09/07/2026", dateFinContrat:"", dateNaissance:"", numCCN:"3127", tauxHoraireBrut:null, heuresMensuelContrat:86.67, heuresHebdo:20, avenants:[{date:"19/12/2026", numero:"—", note:"Bascule Apprentissage → CDI modulable, 20h/semaine"}], soldeCP:{n1:0,nEnCours:-1.79}, absences:[]},
     {id:"AC", posteTitre:"Assistante RH (stage rémunéré, puis CDD)", typeContrat:"STAGE", dateEmbauche:"28/09/2026", dateFinContrat:"19/02/2027", dateNaissance:"", numCCN:"3127", tauxHoraireBrut:4.50, heuresHebdo:27, avenants:[{date:"19/02/2027", numero:"—", note:"Bascule prévue stage → CDD (27h/4 jours)"}], soldeCP:{n1:0,nEnCours:0}, absences:[],
       // MAJ 28/09/2026 (demande Rémi) : planning stage — 27h/semaine en entreprise sur 4 jours (Lun/Mar/Mer/Ven),
       // Jeudi = école (repos entreprise). 6h45 × 4 jours = 27h. Exceptions ponctuelles (mercredi école au lieu
@@ -3108,6 +3113,13 @@ let grhHeuresFormOpen = null; // code — formulaire d'ouverture d'un nouveau mo
 let grhHeuresJourFormOpen = null; // V36 — {code, declId, date} formulaire d'ajout/modif d'un jour ouvert ; date=null => ajout
 let grhHeuresOnglet = {}; // V36bis/quater (demande Rémi 10-11/11/2026) — code -> 'actuel'|'historique'|'cp', sous-onglet affiché
 let grhHeuresHistoriqueExpand = {}; // V36bis — code -> mois clé ("YYYY-MM") déplié dans le tableau Historique, ou null
+let grhCorrectionFormOpen = null; // MAJ 19/12/2026 (demande Ala, statut "à corriger") — id de la déclaration pour laquelle le mini-formulaire de demande de correction est ouvert, ou null
+// MAJ 19/12/2026 (demande Ala par mail — mail 3, dashboard global des heures, confirmé QCM Rémi : nouveau
+// sous-onglet dans GRH interne, pas un nouveau menu). Même principe d'exclusivité mutuelle que
+// grhEntrepriseOpen vis-à-vis de grhOpenId — un seul des trois affiché à la fois.
+let grhVueHeuresOpen = false;
+let grhVueHeuresFiltreSalarie = "TOUS"; // "TOUS" ou un code GRH_IDENTITIES
+let grhVueHeuresFiltreMois = null; // "YYYY-MM" ou null => mois le plus récent disponible, calculé à l'affichage
 let lastExtractionAt = null; // V13 : date de dernière extraction Excel+MD (collection "meta", doc "extraction")
 let notifSeenMap = {}; // Onglet 9 — Fil de discussion : dernière consultation par identité (collection "meta", doc "notifSeen")
 let identity = null;
@@ -8326,8 +8338,8 @@ async function saveGrh(code, patch, changes, histLabel){
     throw e;
   }
 }
-function grhOpenFiche(code){ grhOpenId = code; grhEntrepriseOpen = false; grhAbsFormOpen = null; grhHeuresFormOpen = null; grhHeuresJourFormOpen = null; grhAbsEditOpen = null; grhModulationAjustementOpen = null; renderTab7(); }
-function grhBackToList(){ grhOpenId = null; grhEntrepriseOpen = false; grhAbsFormOpen = null; grhHeuresFormOpen = null; grhHeuresJourFormOpen = null; grhAbsEditOpen = null; grhModulationAjustementOpen = null; renderTab7(); }
+function grhOpenFiche(code){ grhOpenId = code; grhEntrepriseOpen = false; grhVueHeuresOpen = false; grhAbsFormOpen = null; grhHeuresFormOpen = null; grhHeuresJourFormOpen = null; grhAbsEditOpen = null; grhModulationAjustementOpen = null; renderTab7(); }
+function grhBackToList(){ grhOpenId = null; grhEntrepriseOpen = false; grhVueHeuresOpen = false; grhAbsFormOpen = null; grhHeuresFormOpen = null; grhHeuresJourFormOpen = null; grhAbsEditOpen = null; grhModulationAjustementOpen = null; renderTab7(); }
 
 // MAJ 16/12/2026 (demande Rémi, Chantier D) — Fiche entreprise APPA SERVICES, distincte des 5 fiches
 // individuelles. Ouverte/fermée indépendamment de grhOpenId (jamais les deux en même temps). Accès
@@ -8335,7 +8347,14 @@ function grhBackToList(){ grhOpenId = null; grhEntrepriseOpen = false; grhAbsFor
 // renderTab7() revérifie ce droit avant d'afficher quoi que ce soit, ceci n'est qu'un raccourci de nav.
 function grhOpenEntreprise(){
   if (!grhIsAdmin()) return;
-  grhEntrepriseOpen = true; grhOpenId = null;
+  grhEntrepriseOpen = true; grhOpenId = null; grhVueHeuresOpen = false;
+  grhAbsFormOpen = null; grhHeuresFormOpen = null; grhHeuresJourFormOpen = null; grhAbsEditOpen = null; grhModulationAjustementOpen = null;
+  renderTab7();
+}
+// MAJ 19/12/2026 (demande Ala par mail — mail 3, QCM Rémi : "Nouveau sous-onglet dans GRH interne").
+function grhOpenVueHeures(){
+  if (!grhIsAdmin()) return;
+  grhVueHeuresOpen = true; grhOpenId = null; grhEntrepriseOpen = false;
   grhAbsFormOpen = null; grhHeuresFormOpen = null; grhHeuresJourFormOpen = null; grhAbsEditOpen = null; grhModulationAjustementOpen = null;
   renderTab7();
 }
@@ -8445,6 +8464,7 @@ const GRH_FICHE_ENTREPRISE_COLORS = {
   marque:    {accent:"#c26900", bg:"#fdf1e2"},
   opco:      {accent:"#0d9488", bg:"#e3f6f4"},
   retraite:  {accent:"#4a3aa7", bg:"#f3f0fb"},
+  prevoyance:{accent:"#9c2db5", bg:"#f8eafc"},
   sante:     {accent:"#1f7a4d", bg:"#e7f5ec"},
   mutuelle:  {accent:"#c9457c", bg:"#fde6ef"},
   autres:    {accent:"#4b5768", bg:"#eef0f2"},
@@ -8493,12 +8513,18 @@ function grhFicheEntrepriseSections(){
       {id:"opcoEmailCompte", label:"Email (compte Opco)"},
       {id:"opcoNote", label:"Note", long:true},
     ]},
-    { key:"retraite", title:"🧓 Retraite complémentaire & prévoyance", concernes:"all",
+    { key:"retraite", title:"🧓 Retraite complémentaire", concernes:"all",
       concernesNote:"Toute l'équipe est concernée par la retraite complémentaire.", fields:[
       {id:"retraiteOrganisme1", label:"Organisme n°1"},
       {id:"retraiteCompte1", label:"N° de compte"},
-      {id:"prevoyanceOrganisme", label:"Prévoyance — organisme (à compléter)"},
-      {id:"prevoyanceNumero", label:"Prévoyance — n° adhérent (à compléter)"},
+    ]},
+    // MAJ 19/12/2026 (demande Ala, confirmée par Rémi) : la Prévoyance était regroupée avec la Retraite
+    // complémentaire dans une seule rubrique alors que ce sont deux organismes distincts — scindée en 2
+    // sections séparées, chacune sa propre couleur d'accent (GRH_FICHE_ENTREPRISE_COLORS.prevoyance).
+    { key:"prevoyance", title:"🛡️ Prévoyance", concernes:"all",
+      concernesNote:"Toute l'équipe est concernée par la prévoyance.", fields:[
+      {id:"prevoyanceOrganisme", label:"Organisme (à compléter)"},
+      {id:"prevoyanceNumero", label:"N° adhérent (à compléter)"},
     ]},
     // MAJ 16/12/2026 (demande Rémi) : statut individuel par salarié (OK / à corriger), laissé vide — la
     // saisie réelle sera faite par Ala directement ici. Liste de champs générée depuis GRH_IDENTITIES pour
@@ -8972,6 +8998,85 @@ function grhRenderTableauLeger(){
     </table>
   </div>`;
 }
+// MAJ 19/12/2026 (demande Ala par mail — mail 3 "Gestion des heures salariés", point confirmé par QCM Rémi :
+// dashboard global heures, nouveau sous-onglet dans GRH interne — PAS un nouveau système de saisie en
+// parallèle du système existant, uniquement une vue agrégée en LECTURE de ce qui existe déjà par salarié
+// (grhFiches[code].declarationsHeures), pour éviter tout risque de double source de vérité sur les heures
+// (cf. discussion Modulation de ce même mois). Filtre par salarié et par mois ; récap toute l'équipe.
+function renderGrhVueHeures(){
+  const host = document.getElementById("t7Wrap");
+  if (!host) return;
+  if (!grhIsAdmin()){ grhVueHeuresOpen = false; renderTab7(); return; }
+  // Union des mois pour lesquels au moins un salarié a une déclaration ouverte, triés du plus récent au
+  // plus ancien (grhMoisVal — comparateur robuste déjà utilisé par le système Modulation).
+  const moisSet = new Set();
+  GRH_IDENTITIES.forEach(code=>{ (grhOf(code).declarationsHeures||[]).forEach(d=>moisSet.add(d.mois)); });
+  const moisDisponibles = [...moisSet].sort((a,b)=>grhMoisVal(b)-grhMoisVal(a));
+  if (!grhVueHeuresFiltreMois || !moisDisponibles.includes(grhVueHeuresFiltreMois)){
+    grhVueHeuresFiltreMois = moisDisponibles[0] || null;
+  }
+  const employesFiltre = grhVueHeuresFiltreSalarie==="TOUS" ? GRH_IDENTITIES : [grhVueHeuresFiltreSalarie];
+  let totalSaisi = 0, totalPaye = 0, nbVerifie = 0, nbACorriger = 0, nbEnAttente = 0;
+  const rows = employesFiltre.map(code=>{
+    const g = grhOf(code);
+    const d = grhVueHeuresFiltreMois ? (g.declarationsHeures||[]).find(x=>x.mois===grhVueHeuresFiltreMois) : null;
+    if (!d){
+      return `<tr><td>${esc(grhLabel(code))}</td><td colspan="5" style="color:var(--ink-2)">Aucune déclaration ouverte ce mois-ci</td></tr>`;
+    }
+    const saisies = grhHeuresMoisTotal(d);
+    const payees = grhHeuresTotalAPayer(d);
+    const semaines = grhHeuresSemaines(d);
+    const moyenneSemaine = semaines.length ? Math.round((saisies/semaines.length)*100)/100 : null;
+    const status = grhHeuresStatus(d);
+    totalSaisi += saisies||0; totalPaye += (payees!=null?payees:0);
+    if (grhHeuresCloturee(d)) nbVerifie++; else if (grhHeuresEstACorriger(d)) nbACorriger++; else nbEnAttente++;
+    const ecartCell = code==="OC"
+      ? (()=>{ const delta = grhModulationDeltaMois(g, d); return delta==null ? "—" : `<span style="color:${delta>0?'#8a5c04':(delta<0?'#8a1c1c':'#006300')}">${delta>0?"+":""}${delta} h (modulation)</span>`; })()
+      : grhHeuresEcartBadge(g, d);
+    return `<tr style="cursor:pointer" onclick="grhOpenFiche('${esc(code)}')">
+      <td><b>${esc(grhLabel(code))}</b></td>
+      <td>${saisies} h</td>
+      <td>${payees!=null?payees+" h":"—"}</td>
+      <td>${moyenneSemaine!=null?moyenneSemaine+" h/sem.":"—"}</td>
+      <td><span class="badge outline" style="display:inline-block">${status.label}</span></td>
+      <td style="font-size:11px">${ecartCell}</td>
+    </tr>`;
+  }).join("");
+  host.innerHTML = `
+    <button class="btn btn-outline btn-sm" onclick="grhBackToList()" style="margin-bottom:10px">⬅️ Retour à l'équipe</button>
+    <div class="grh-banner admin">📊 Vue d'ensemble heures — toute l'équipe, en lecture seule. Cette vue agrège les déclarations déjà saisies dans chaque fiche individuelle (onglet "Déclaration mensuelle") ; pour saisir ou modifier des heures, ouvrez la fiche du salarié concerné.</div>
+    <h2 class="section-title">📊 Vue d'ensemble heures</h2>
+    <div class="card" style="margin-top:0">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <label style="font-size:11.5px;font-weight:700">Salarié
+          <select onchange="grhVueHeuresFiltreSalarie=this.value;renderTab7()" style="display:block;margin-top:2px">
+            <option value="TOUS" ${grhVueHeuresFiltreSalarie==="TOUS"?"selected":""}>Toute l'équipe</option>
+            ${GRH_IDENTITIES.map(code=>`<option value="${esc(code)}" ${grhVueHeuresFiltreSalarie===code?"selected":""}>${esc(grhLabel(code))}</option>`).join("")}
+          </select>
+        </label>
+        <label style="font-size:11.5px;font-weight:700">Mois
+          <select onchange="grhVueHeuresFiltreMois=this.value;renderTab7()" style="display:block;margin-top:2px">
+            ${moisDisponibles.length ? moisDisponibles.map(m=>`<option value="${esc(m)}" ${grhVueHeuresFiltreMois===m?"selected":""}>${esc(grhReunionMoisLabel(m))}</option>`).join("") : `<option>Aucun mois disponible</option>`}
+          </select>
+        </label>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="grh-light-table">
+          <thead><tr><th>Salarié</th><th>Heures saisies</th><th>Heures payées (déclarées)</th><th>Moy. h/semaine</th><th>Statut</th><th>Écart / détection d'erreur</th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="6" style="color:var(--ink-2)">Aucune donnée pour ce filtre.</td></tr>`}</tbody>
+        </table>
+      </div>
+      <div style="margin-top:10px;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px">
+        <span><b>Récap équipe${grhVueHeuresFiltreSalarie==="TOUS"?"":" (filtrée)"}</b></span>
+        <span>🧮 Total heures saisies : <b>${Math.round(totalSaisi*100)/100} h</b></span>
+        <span>💶 Total heures payées (déclarées) : <b>${Math.round(totalPaye*100)/100} h</b></span>
+        <span>✅ Vérifiés : <b>${nbVerifie}</b></span>
+        <span>⚠️ À corriger : <b>${nbACorriger}</b></span>
+        <span>⚪ En cours / en attente : <b>${nbEnAttente}</b></span>
+      </div>
+      <div class="demo-label" style="margin-top:6px">L'écart affiché reprend le même système de détection qu'au niveau de chaque fiche (comparaison aux heures contractuelles pour l'équipe classique, solde de modulation pour Océane) — il sert uniquement à repérer une éventuelle erreur de saisie, pas à calculer une quelconque heure supplémentaire payée.</div>
+    </div>`;
+}
 
 function renderTab7(){
   const host = document.getElementById("t7Wrap");
@@ -9005,13 +9110,17 @@ function renderTab7(){
   // MAJ 16/12/2026 (demande Rémi, Chantier D) — Fiche entreprise APPA SERVICES : vue indépendante de la
   // liste des 5 fiches individuelles, affichée en priorité si ouverte. Mêmes droits que la liste équipe.
   if (isAdmin && grhEntrepriseOpen){ renderGrhFicheEntreprise(); return; }
+  if (isAdmin && grhVueHeuresOpen){ renderGrhVueHeures(); return; }
   // Visibilité : un non-admin (CG, OC, futurs salariés) ne voit et n'ouvre que sa propre fiche.
   const effectiveOpenId = isAdmin ? grhOpenId : identity;
   if (!effectiveOpenId){
     host.innerHTML = `
       <div class="grh-banner admin">🧑‍💼 GRH interne — vue équipe (Rémi / Mélissa / Ala). Chaque salarié ne voit que sa propre fiche ; vous voyez les 5 fiches de l'équipe. Toute modification est historisée et datée ; les modifications faites par Ala sont signalées ci-dessous pour Rémi et Mélissa.</div>
-      <h2 class="section-title" style="display:flex;align-items:center;gap:10px">🧑‍💼 GRH interne — équipe (${GRH_IDENTITIES.length})<span id="t7grhBellWrap" style="position:relative"></span>
-        <button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="grhOpenEntreprise()">🏢 Fiche entreprise APPA SERVICES</button>
+      <h2 class="section-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">🧑‍💼 GRH interne — équipe (${GRH_IDENTITIES.length})<span id="t7grhBellWrap" style="position:relative"></span>
+        <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-outline btn-sm" onclick="grhOpenVueHeures()">📊 Vue d'ensemble heures</button>
+          <button class="btn btn-outline btn-sm" onclick="grhOpenEntreprise()">🏢 Fiche entreprise APPA SERVICES</button>
+        </span>
       </h2>
       <div class="card" style="margin-top:0;">
         <h3>🗂️ Organigramme APPA SERVICES</h3>
@@ -9679,6 +9788,55 @@ function grhIsoWeekKey(dateStr){
   const week = 1+Math.round(diff);
   return `${dt.getFullYear()}-S${String(week).padStart(2,'0')}`;
 }
+// MAJ 19/12/2026 (demande Rémi) : l'ancien "objectif semaine" était un heuresHebdo FLAT, hérité tel quel
+// même pour une semaine PARTIELLE à cheval sur un début/fin de mois (ex. le mois d'Océane commence un
+// jeudi → la "semaine 1" ne contient que jeudi+vendredi, pas les 5 jours ouvrés, donc comparer son total
+// au plein heuresHebdo signalait à tort un "écart" — alors que ce système sert uniquement à repérer une
+// ERREUR DE SAISIE, pas à calculer des heures supplémentaires (confirmé par Rémi : aucune majoration de
+// paie ici). Reverse de grhIsoWeekKey (même ancrage ISO 8601 : semaine 1 = semaine contenant le 4 janvier).
+function grhIsoWeekMonday(wkKey){
+  const [yStr, wStr] = wkKey.split('-S');
+  const y = Number(yStr), w = Number(wStr);
+  const jan4 = new Date(y,0,4);
+  const jan4Dow = (jan4.getDay()+6)%7; // 0=lundi
+  const week1Monday = new Date(jan4);
+  week1Monday.setDate(jan4.getDate()-jan4Dow);
+  const monday = new Date(week1Monday);
+  monday.setDate(week1Monday.getDate() + (w-1)*7);
+  return monday;
+}
+// true si cette date (lundi-vendredi) est normalement travaillée selon le Semainier (g.horaireHebdo) du
+// salarié ; week-end jamais compté. Semainier non rempli = comportement par défaut inchangé (lun-ven tous
+// travaillés, cf. grhHoraireJourDefaut).
+function grhHeuresJourOuvreAttendu(g, date){
+  const dow = date.getDay();
+  if (dow===0 || dow===6) return false;
+  const jk = GRH_JOURS_OUVRES[dow-1][0];
+  const h = (g.horaireHebdo||{})[jk];
+  return !(h && h.travaille===false);
+}
+// Objectif hebdo prorata : (jours ouvrés attendus RÉELLEMENT dans cette semaine, bornés au mois de la
+// déclaration) / (jours ouvrés attendus sur une semaine complète) × heuresHebdo. Une semaine pleinement
+// contenue dans le mois retombe exactement sur heuresHebdo (comportement inchangé pour tout le monde sauf
+// les semaines à cheval sur un début/fin de mois).
+function grhHeuresSemaineObjectif(g, wkKey, mois){
+  if (g.heuresHebdo==null) return null;
+  const monday = grhIsoWeekMonday(wkKey);
+  const sunday = new Date(monday); sunday.setDate(monday.getDate()+6);
+  const [y,m] = mois.split('-').map(Number);
+  const monthStart = new Date(y, m-1, 1);
+  const monthEnd = new Date(y, m, 0);
+  const rangeStart = monday < monthStart ? monthStart : monday;
+  const rangeEnd = sunday > monthEnd ? monthEnd : sunday;
+  let joursAttendusPartiel = 0, joursAttendusPleine = 0;
+  for (let d=new Date(monday); d<=sunday; d.setDate(d.getDate()+1)){
+    if (!grhHeuresJourOuvreAttendu(g, d)) continue;
+    joursAttendusPleine++;
+    if (d>=rangeStart && d<=rangeEnd) joursAttendusPartiel++;
+  }
+  if (joursAttendusPleine===0) return 0;
+  return Math.round(g.heuresHebdo * (joursAttendusPartiel/joursAttendusPleine) * 100)/100;
+}
 function grhHeuresSemaines(d){
   const parSemaine = {};
   (d.jours||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(j=>{
@@ -9857,17 +10015,58 @@ function grhHeuresEcartBadge(g, d){
   return `<span class="badge outline" style="border-color:var(--status-enattente);color:#6b5400">⚠️ ${reel} h / ${objectif} h${detailReport} — écart de ${Math.abs(ecart)} h ${sens} de l'objectif — à rattraper 🔔</span>`;
 }
 function grhHeuresCloturee(d){ return !!d.verifieAla; }
+// MAJ 19/12/2026 (demande Ala par mail — "statut à corriger") : nouveau 3e état, au niveau du MOIS entier
+// (pas par journée saisie — scope confirmé par Rémi), déclenchable par RE/ME/AC sur un mois pas encore
+// clôturé. Ne décoche PAS valideRE/valideME déjà cochées (demande explicite de Rémi) — c'est un drapeau
+// qui se superpose au circuit existant, pas une refonte du circuit. Bloque uniquement la vérification
+// finale d'Ala tant qu'il est actif (voir grhHeuresCardHTML), pour éviter de clôturer un mois signalé.
+function grhHeuresEstACorriger(d){ return !!(d.correctionDemandee && d.correctionDemandee.active); }
 function grhHeuresStatus(d){
   if (grhHeuresCloturee(d)) return {label:"✅ Vérifié — fiche de paie établie"};
+  if (grhHeuresEstACorriger(d)) return {label:"⚠️ À corriger"};
   if (d.valideRE && d.valideME) return {label:"🟠 Validé (Rémi + Mélissa) — en attente de la vérification finale d'Ala"};
   if (d.valideRE || d.valideME) return {label:`🟡 En attente de validation — il manque ${d.valideRE?"Mélissa":"Rémi"}`};
   return {label:"⚪ En cours de saisie — en attente de validation (Rémi et Mélissa)"};
+}
+async function grhDemanderCorrectionHeures(code, declId){
+  if (!(identity==="RE"||identity==="ME"||identity==="AC")) return;
+  const g = grhOf(code);
+  const decl = (g.declarationsHeures||[]).find(d=>d.id===declId);
+  if (!decl) return;
+  if (grhHeuresCloturee(decl)){ toast("⚠️ Ce mois est déjà clôturé — utilisez l'ajustement manuel si besoin"); return; }
+  const el = document.getElementById(`grh_correctionCommentaire_${code}_${declId}`);
+  const commentaire = (el ? el.value : "").trim();
+  if (!commentaire){ toast("⚠️ Merci d'indiquer ce qui doit être corrigé"); return; }
+  const correctionDemandee = {active:true, par: identity, quand: nowIso(), commentaire};
+  const historique = [...(decl.historique||[]), {when: nowIso(), who: identity, action: `⚠️ Correction demandée : ${commentaire}`}];
+  const declarationsHeures = (g.declarationsHeures||[]).map(x=> x.id===declId ? {...decl, correctionDemandee, historique} : x);
+  await saveGrh(code, {declarationsHeures}, [{field:"Statut", before: grhHeuresStatus(decl).label, after:"⚠️ À corriger"}], `Correction demandée (${grhReunionMoisLabel(decl.mois)})`);
+  grhCorrectionFormOpen = null;
+  toast("⚠️ Correction demandée — "+grhLabel(code));
+}
+async function grhLeverCorrectionHeures(code, declId){
+  if (!(identity==="RE"||identity==="ME"||identity==="AC")) return;
+  const g = grhOf(code);
+  const decl = (g.declarationsHeures||[]).find(d=>d.id===declId);
+  if (!decl || !grhHeuresEstACorriger(decl)) return;
+  const historique = [...(decl.historique||[]), {when: nowIso(), who: identity, action: `✅ Correction résolue (demande initiale : ${decl.correctionDemandee.commentaire})`}];
+  const declarationsHeures = (g.declarationsHeures||[]).map(x=> x.id===declId ? {...decl, correctionDemandee: {...decl.correctionDemandee, active:false}, historique} : x);
+  await saveGrh(code, {declarationsHeures}, [{field:"Statut", before:"⚠️ À corriger", after: grhHeuresStatus({...decl, correctionDemandee:null}).label}], `Correction résolue (${grhReunionMoisLabel(decl.mois)})`);
+  toast("✅ Correction résolue — "+grhLabel(code));
 }
 // Droit de modification confirmé par Rémi le 09/11/2026 : la personne concernée reste modifiable jusqu'à
 // la vérification finale d'Ala (verrouillé après) ; Rémi (RE) reste TOUJOURS modifiable, même après
 // clôture — chaque modification de sa part reste tracée dans modifJournal comme toute autre modification.
 function grhHeuresPeutModifier(code, d){
   if (identity==="RE") return true;
+  // MAJ 19/12/2026 (demande Ala par mail, confirmée par Rémi — QCM 19/12) : Ala (AC) peut désormais
+  // saisir/modifier les heures de TOUTE l'équipe (pas seulement via l'auto-déclaration du/de la salarié(e)
+  // concerné(e)), à la même condition que celle-ci : tant que le mois n'est pas clôturé par Ala elle-même.
+  // Une fois clôturé, seul Rémi reste modifiable (inchangé, comportement confirmé le 09/11/2026). Mélissa
+  // (ME) N'EST PAS incluse ici — Rémi a explicitement choisi "Ala : toute l'équipe" et non "Ala + Mélissa".
+  // Toute saisie/modif par Ala reste tracée nommément dans modifJournal/historique (mécanisme générique
+  // existant, basé sur `identity`, aucun changement nécessaire là-dessus).
+  if (identity==="AC") return !grhHeuresCloturee(d);
   if (identity===code) return !grhHeuresCloturee(d);
   return false;
 }
@@ -10616,16 +10815,45 @@ async function saveGrhHeuresNoteStatut(code, declId){
   await saveGrh(code, {declarationsHeures}, [{field:"Heures travaillées — note à côté du statut", before:decl.noteStatut||"—", after:noteStatut||"—"}], `Heures travaillées — note à côté du statut (${grhReunionMoisLabel(decl.mois)})`);
   toast("💾 Note enregistrée — "+grhLabel(code));
 }
+// MAJ 19/12/2026 (demande Ala par mail, confirmée QCM Rémi — statut "à corriger", niveau du mois) :
+// bannière ambre quand une correction est en attente (visible de tous), formulaire de demande pour
+// RE/ME/AC tant que le mois n'est pas clôturé, bouton de levée pour RE/ME/AC une fois corrigé.
+function grhHeuresCorrectionBlocHTML(code, g, d){
+  const peutDemander = (identity==="RE"||identity==="ME"||identity==="AC") && !grhHeuresCloturee(d);
+  if (grhHeuresEstACorriger(d)){
+    const cd = d.correctionDemandee;
+    return `<div style="margin:6px 0;padding:8px 10px;background:#fcefdc;border:1.5px solid #c97a1e;border-radius:8px">
+      <div style="font-weight:800;font-size:12px;color:#8a4b00">⚠️ Correction demandée par ${esc(grhLabel(cd.par)||cd.par)} le ${new Date(cd.quand).toLocaleDateString('fr-FR')}</div>
+      <div style="font-size:11.5px;color:#8a4b00;margin-top:2px">${esc(cd.commentaire)}</div>
+      ${peutDemander ? `<button class="btn btn-outline btn-sm" style="margin-top:6px" onclick="grhLeverCorrectionHeures('${esc(code)}','${esc(d.id)}')">✅ Correction effectuée — lever l'alerte</button>` : ""}
+    </div>`;
+  }
+  if (!peutDemander) return "";
+  const open = grhCorrectionFormOpen && grhCorrectionFormOpen.code===code && grhCorrectionFormOpen.declId===d.id;
+  if (!open){
+    return `<button class="btn btn-outline btn-sm" style="margin:4px 0" onclick="grhCorrectionFormOpen={code:'${esc(code)}',declId:'${esc(d.id)}'};renderTab7()">⚠️ Demander une correction</button>`;
+  }
+  return `<div style="margin:6px 0;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px">
+    <div style="font-weight:700;font-size:11.5px;margin-bottom:4px">⚠️ Demander une correction pour ce mois</div>
+    <textarea id="grh_correctionCommentaire_${esc(code)}_${esc(d.id)}" placeholder="Ce qui doit être corrigé (obligatoire)…" style="width:100%;min-height:50px;font:inherit;font-size:11.5px;padding:6px 8px;border:1px solid var(--hairline);border-radius:6px"></textarea>
+    <div style="display:flex;gap:6px;margin-top:6px">
+      <button class="btn btn-sm" onclick="grhDemanderCorrectionHeures('${esc(code)}','${esc(d.id)}')">Envoyer</button>
+      <button class="btn btn-outline btn-sm" onclick="grhCorrectionFormOpen=null;renderTab7()">Annuler</button>
+    </div>
+  </div>`;
+}
 function grhHeuresCardHTML(code, g, d){
   const status = grhHeuresStatus(d);
   const canRE = identity==="RE", canME = identity==="ME", canAla = identity==="AC";
   const alaReady = d.valideRE && d.valideME;
   const peutModifier = grhHeuresPeutModifier(code, d);
   const semaines = grhHeuresSemaines(d);
-  const semObjectif = g.heuresHebdo!=null ? g.heuresHebdo : null;
   const histo = (d.historique||[]).slice().reverse().map(h=>`${new Date(h.when).toLocaleString('fr-FR')} — ${esc(grhLabel(h.who)||h.who)} : ${esc(h.action)}`).join("<br>");
   const modifs = (d.modifJournal||[]).slice().reverse().map(m=>`${new Date(m.when).toLocaleString('fr-FR')} — ${esc(grhLabel(m.who)||m.who)} a modifié le ${esc(fmtDateFR(m.date))} : <i>${esc(m.avant)}</i> → <b>${esc(m.apres)}</b>`).join("<br>");
   const semainesHTML = semaines.length ? semaines.map(s=>{
+    // MAJ 19/12/2026 : objectif prorata par semaine (semaine partielle à cheval sur début/fin de mois),
+    // plus un flat heuresHebdo — voir grhHeuresSemaineObjectif.
+    const semObjectif = grhHeuresSemaineObjectif(g, s.semaine, d.mois);
     const semEcart = semObjectif!=null ? Math.round((s.total-semObjectif)*100)/100 : null;
     const joursHTML = s.jours.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(j=>{
       // MAJ 11/11/2026 (demande Rémi) — badge CP sur le jour concerné : auto (absence déjà déclarée) ou
@@ -10680,10 +10908,11 @@ function grhHeuresCardHTML(code, g, d){
       <span class="badge outline" style="display:inline-block">${status.label}</span>
       ${grhHeuresStatutNoteHTML(code, g, d)}
     </div>
+    ${grhHeuresCorrectionBlocHTML(code, g, d)}
     <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">
       <div class="grh-step-row ${d.valideRE?'done':''}" ${canRE?`style="cursor:pointer" onclick="toggleGrhHeuresValidation('${esc(code)}','${esc(d.id)}','RE')"`:''}><span class="dot">${d.valideRE?'✓':''}</span>Validation Rémi${!canRE && !d.valideRE?' (en attente)':''}</div>
       <div class="grh-step-row ${d.valideME?'done':''}" ${canME?`style="cursor:pointer" onclick="toggleGrhHeuresValidation('${esc(code)}','${esc(d.id)}','ME')"`:''}><span class="dot">${d.valideME?'✓':''}</span>Validation Mélissa${!canME && !d.valideME?' (en attente)':''}</div>
-      <div class="grh-step-row ${d.verifieAla?'done':''}" ${canAla && alaReady?`style="cursor:pointer" onclick="toggleGrhHeuresVerificationAla('${esc(code)}','${esc(d.id)}')"`:''}><span class="dot">${d.verifieAla?'✓':''}</span>Vérification finale Ala (fiche de paie + reporting)${canAla && !alaReady && !d.verifieAla?' — en attente des 2 validations ci-dessus':''}</div>
+      <div class="grh-step-row ${d.verifieAla?'done':''}" ${canAla && alaReady && !grhHeuresEstACorriger(d)?`style="cursor:pointer" onclick="toggleGrhHeuresVerificationAla('${esc(code)}','${esc(d.id)}')"`:''}><span class="dot">${d.verifieAla?'✓':''}</span>Vérification finale Ala (fiche de paie + reporting)${canAla && !alaReady && !d.verifieAla?' — en attente des 2 validations ci-dessus':''}${canAla && alaReady && !d.verifieAla && grhHeuresEstACorriger(d)?' — bloquée tant que la correction demandée n\'est pas levée':''}</div>
     </div>
     <div style="margin-top:10px;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px">
       <div style="font-weight:800;font-size:11.5px;margin-bottom:4px">🧮 Nb heures total déclaré (à payer)</div>
@@ -10726,6 +10955,7 @@ async function toggleGrhHeuresVerificationAla(code, id){
   const ref = (g.declarationsHeures||[]).find(d=>d.id===id);
   if (!ref) return;
   if (!(ref.valideRE && ref.valideME)){ toast("⚠️ Les validations de Rémi et Mélissa sont nécessaires avant la vérification finale"); return; }
+  if (grhHeuresEstACorriger(ref)){ toast("⚠️ Une correction est demandée sur ce mois — à lever avant la vérification finale"); return; }
   const declarationsHeures = (g.declarationsHeures||[]).map(d=>{
     if (d.id!==id) return d;
     const next = !d.verifieAla;
